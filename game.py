@@ -1,29 +1,24 @@
-"""对局流程与棋类规则：Game 抽象基类 + 五子棋 / 围棋实现"""
-
 from abc import ABC, abstractmethod
 
 from board import Board, Position, Stone
 
 
 class MoveRecord:
-    """一步棋的记录，悔棋时按记录逆向还原"""
-
     def __init__(self, stone, position=None, captured=None):
-        self.stone = stone              # 行棋方
-        self.position = position        # 落子坐标；虚着时为 None
-        self.captured = captured or []  # 该步提掉的对方棋子坐标
+        self.stone = stone
+        self.position = position
+        self.captured = captured or []
 
 
 class Game(ABC):
-    """对局抽象基类：维护局面状态与公共流程，规则差异由子类实现"""
-
     def __init__(self, size):
         self._board = Board(size)
         self._current_stone = Stone.BLACK
-        self._history = []       # 已下的每一步棋
-        self._finished = False   # 对局是否结束
-        self._winner = None      # 获胜方（平局为 None）
-        self._result_text = ""   # 终局结果描述
+        self._history = []
+        self._finished = False
+        self._winner = None
+        self._result_text = ""
+        self._notice = ""
 
     @property
     def board(self):
@@ -49,6 +44,10 @@ class Game(ABC):
     def history(self):
         return list(self._history)
 
+    @property
+    def notice(self):
+        return self._notice
+
     @abstractmethod
     def game_name(self):
         pass
@@ -62,24 +61,24 @@ class Game(ABC):
         pass
 
     def place(self, position):
-        """落子入口：检查对局状态后交给子类规则执行，成功后交换行棋方"""
         if self._finished:
             raise RuntimeError("对局已结束，无法落子")
+        self._notice = ""
         self.try_place(position)
         self._switch_turn()
+        self._after_move()
 
     def pass_move(self):
-        """虚着：只记录一步空着并交换行棋方"""
         if self._finished:
             raise RuntimeError("对局已结束，无法虚着")
         if not self.allow_pass():
             raise RuntimeError("当前棋类不支持虚着")
+        self._notice = ""
         self._history.append(MoveRecord(self._current_stone))
         self._switch_turn()
         self._after_pass()
 
     def undo(self):
-        """悔棋一步：撤回落子、恢复被提子、行棋方回退"""
         if self._finished:
             raise RuntimeError("对局已结束，无法悔棋")
         if not self._history:
@@ -87,10 +86,10 @@ class Game(ABC):
         record = self._history.pop()
         if record.position is not None:
             self._board.set(record.position.row, record.position.col, Stone.EMPTY)
-        # 恢复该步被提掉的棋子
         for r, c in record.captured:
             self._board.set(r, c, record.stone.opposite())
         self._current_stone = record.stone
+        self._notice = ""
 
     def resign(self, stone):
         if self._finished:
@@ -98,21 +97,20 @@ class Game(ABC):
         self._finish(stone.opposite(), "执{}方投子认负".format(stone.symbol()))
 
     def _after_pass(self):
-        """虚招终局"""
+        pass
+
+    def _after_move(self):
         pass
 
     def _finish(self, winner, text):
-        """标记对局结束并记录胜负"""
         self._finished = True
         self._winner = winner
         self._result_text = text
 
     def _switch_turn(self):
-        """交换行棋方"""
         self._current_stone = self._current_stone.opposite()
 
     def snapshot(self):
-        """把局面导出为可 JSON 序列化的字典（备忘录）"""
         return {
             "game": type(self).__name__,
             "size": self._board.size,
@@ -132,8 +130,6 @@ class Game(ABC):
         }
 
     def restore(self, data):
-        """从存档字典恢复局面；数据不合法时抛 ValueError"""
-
         size = data["size"]
         if not isinstance(size, int) or size < 8 or size > 19:
             raise ValueError("存档中棋盘大小不合法")
@@ -148,16 +144,14 @@ class Game(ABC):
             pos = None if m["pos"] is None else Position(m["pos"][0], m["pos"][1])
             captured = [tuple(p) for p in m["captured"]]
             self._history.append(MoveRecord(Stone[m["stone"]], pos, captured))
-        # 终局状态一并恢复，避免已结束的对局读档后又能继续行棋
         self._finished = bool(data.get("finished", False))
         winner = data.get("winner")
         self._winner = None if winner is None else Stone[winner]
         self._result_text = data.get("result", "")
+        self._notice = ""
 
 
 class GomokuGame(Game):
-    """五子棋：先连成五子者获胜，棋盘下满则平局"""
-
     def game_name(self):
         return "五子棋"
 
@@ -172,14 +166,13 @@ class GomokuGame(Game):
             raise ValueError("该位置已有棋子")
         stone = self._current_stone
         self._board.set(r, c, stone)
-        self._history.append(MoveRecord(stone, position))
+        self._history.append(MoveRecord(stone, Position(r, c)))
         if self._has_five(r, c, stone):
             self._finish(stone, "执{}方连成五子获胜".format(stone.symbol()))
         elif self._board.is_full():
             self._finish(None, "棋盘已满，平局")
 
     def _has_five(self, row, col, stone):
-        """从刚落的子出发，沿四个方向双向数连子是否达到五"""
         for dr, dc in ((0, 1), (1, 0), (1, 1), (1, -1)):
             count = 1
             for sign in (1, -1):
@@ -194,11 +187,8 @@ class GomokuGame(Game):
 
 
 class GoGame(Game):
-    """围棋：提子、禁自杀、禁全局同形（打劫）、双虚着数子终局"""
-
     def __init__(self, size):
         super().__init__(size)
-        # 记录出现过的所有局面指纹，用于禁止全局同形
         self._position_history = {self._board.key()}
 
     def game_name(self):
@@ -216,13 +206,10 @@ class GoGame(Game):
         stone = self._current_stone
         opponent = stone.opposite()
         self._board.set(r, c, stone)
-        # 落子后先提掉对方无气的棋子
         captured = self._capture_groups(opponent)
-        # 没有提子且己方整块无气 → 自杀，回滚
         if not captured and self._group_liberty(r, c) == 0:
             self._board.set(r, c, Stone.EMPTY)
             raise ValueError("落子后己方棋子无气，不允许自杀")
-        # 禁全局同形（打劫）：新局面与历史任何局面相同即不合法
         new_key = self._board.key()
         if new_key in self._position_history:
             for rr, cc in captured:
@@ -230,13 +217,11 @@ class GoGame(Game):
             self._board.set(r, c, Stone.EMPTY)
             raise ValueError("落子违反打劫规则（禁止全局同形）")
         self._position_history.add(new_key)
-        self._history.append(MoveRecord(stone, position, captured))
-        # 棋盘下满（双方不停互相提不到子）时直接数子终局
+        self._history.append(MoveRecord(stone, Position(r, c), captured))
         if self._board.is_full():
             self._score_and_finish()
 
     def _after_pass(self):
-        """双方连续虚着时按数子法判定胜负"""
         if len(self._history) >= 2 and \
                 self._history[-1].position is None and \
                 self._history[-2].position is None:
@@ -262,7 +247,6 @@ class GoGame(Game):
                 yield nr, nc
 
     def _collect_group(self, r, c):
-        """洪水填充收集 (r, c) 所在的连通同色棋块"""
         color = self._board.get(r, c)
         group = {(r, c)}
         frontier = [(r, c)]
@@ -275,7 +259,6 @@ class GoGame(Game):
         return group
 
     def _group_liberty(self, r, c):
-        """计算 (r, c) 所在棋块的气数"""
         color = self._board.get(r, c)
         liberties = set()
         for gr, gc in self._collect_group(r, c):
@@ -285,7 +268,6 @@ class GoGame(Game):
         return len(liberties)
 
     def _capture_groups(self, color):
-        """提掉 color 方所有无气的棋块，返回被提坐标列表"""
         captured = []
         seen = set()
         for r, c in list(self._board.occupied()):
@@ -308,10 +290,8 @@ class GoGame(Game):
         return captured
 
     def _score_and_finish(self):
-        """中国规则数子法：活子数 + 独占空点，黑贴 7.5 目判胜负"""
         black = self._board.count(Stone.BLACK)
         white = self._board.count(Stone.WHITE)
-        # 洪水填充划分每个空点区域，只邻接一方的区域算作该方地盘
         visited = set()
         for r in range(self._board.size):
             for c in range(self._board.size):
@@ -342,3 +322,78 @@ class GoGame(Game):
             self._finish(Stone.WHITE, "黑{} 白{}（贴{}目），白胜".format(black, white, komi))
         else:
             self._finish(None, "黑{} 白{}（贴{}目），平局".format(black, white, komi))
+
+
+class ReversiGame(Game):
+    DIRECTIONS = ((-1, -1), (-1, 0), (-1, 1), (0, -1), (0, 1), (1, -1), (1, 0), (1, 1))
+
+    def __init__(self, size):
+        super().__init__(size)
+        mid = size // 2
+        self._board.set(mid - 1, mid - 1, Stone.WHITE)
+        self._board.set(mid - 1, mid, Stone.BLACK)
+        self._board.set(mid, mid - 1, Stone.BLACK)
+        self._board.set(mid, mid, Stone.WHITE)
+
+    def game_name(self):
+        return "黑白棋"
+
+    def allow_pass(self):
+        return False
+
+    def legal_moves(self, stone=None):
+        if stone is None:
+            stone = self._current_stone
+        return [pos for pos in self._board.empty_positions()
+                if self._flips(pos.row, pos.col, stone)]
+
+    def try_place(self, position):
+        r, c = position.row, position.col
+        if not self._board.in_bounds(r, c):
+            raise ValueError("落子位置超出棋盘范围")
+        if self._board.get(r, c) is not Stone.EMPTY:
+            raise ValueError("该位置已有棋子")
+        stone = self._current_stone
+        flipped = self._flips(r, c, stone)
+        if not flipped:
+            raise ValueError("该位置无法夹住对方棋子")
+        self._board.set(r, c, stone)
+        for fr, fc in flipped:
+            self._board.set(fr, fc, stone)
+        self._history.append(MoveRecord(stone, Position(r, c), flipped))
+
+    def _after_move(self):
+        passer = self._current_stone
+        if self._board.is_full() or not self.legal_moves(passer):
+            if self._board.is_full() or not self.legal_moves(passer.opposite()):
+                self._count_and_finish()
+            else:
+                self._notice = "执{}方无合法棋步，被迫弃权".format(passer.symbol())
+                self._switch_turn()
+
+    def _flips(self, row, col, stone):
+        if self._board.get(row, col) is not Stone.EMPTY:
+            return []
+        opponent = stone.opposite()
+        flipped = []
+        for dr, dc in self.DIRECTIONS:
+            r, c = row + dr, col + dc
+            line = []
+            while self._board.in_bounds(r, c) and self._board.get(r, c) is opponent:
+                line.append((r, c))
+                r += dr
+                c += dc
+            if line and self._board.in_bounds(r, c) and self._board.get(r, c) is stone:
+                flipped.extend(line)
+        return flipped
+
+    def _count_and_finish(self):
+        black = self._board.count(Stone.BLACK)
+        white = self._board.count(Stone.WHITE)
+        text = "黑{} 白{}".format(black, white)
+        if black > white:
+            self._finish(Stone.BLACK, text + "，黑胜")
+        elif white > black:
+            self._finish(Stone.WHITE, text + "，白胜")
+        else:
+            self._finish(None, text + "，平局")

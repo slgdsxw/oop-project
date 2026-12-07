@@ -1,16 +1,12 @@
-"""客户端：控制台命令循环、指令分发与程序入口。"""
-
 from board import Position
 from console_ui import BoardComponent, HintComponent, ScreenBuilder, StatusComponent, TitleComponent
 from controller import GameController
 
 
 class ConsoleClient:
-
     def __init__(self, controller):
         self.controller = controller
         self.hint = HintComponent()
-        # 界面"先设计后建造"：逐个添加组件后 build
         self.screen = (ScreenBuilder()
                        .add(TitleComponent("=== 棋类对战平台 ==="))
                        .add(StatusComponent())
@@ -20,7 +16,6 @@ class ConsoleClient:
         self._running = False
 
     def run(self):
-        """主循环：逐行读取并处理指令，异常输入统一转为错误提示。"""
         self._running = True
         print(self._render())
         while self._running:
@@ -39,7 +34,6 @@ class ConsoleClient:
             print(self._render())
 
     def stop(self):
-        """退出主循环。"""
         self._running = False
 
     def handle(self, line):
@@ -62,22 +56,26 @@ class ConsoleClient:
         handler = handlers.get(name)
         if handler is None:
             raise ValueError("无法识别的指令：{}（输入 hint 查看帮助）".format(name))
-        return handler(parts[1:])
+        message = handler(parts[1:])
+        game = self.controller.game
+        if message and game is not None and game.notice:
+            message += "\n" + game.notice
+        return message
 
     def _cmd_start(self, args):
-        """开始新对局：start <gomoku|go> <大小>。"""
-        if len(args) != 2:
-            raise ValueError("用法：start <gomoku|go> <大小>")
+        if not 1 <= len(args) <= 2:
+            raise ValueError("用法：start <gomoku|go|reversi> [大小]")
         game_type = args[0].lower()
-        try:
-            size = int(args[1])
-        except ValueError:
-            raise ValueError("棋盘大小必须是整数")
+        size = None
+        if len(args) == 2:
+            try:
+                size = int(args[1])
+            except ValueError:
+                raise ValueError("棋盘大小必须是整数")
         game = self.controller.new_game(game_type, size)
-        return "已开始{}对局，棋盘 {}x{}".format(game.game_name(), size, size)
+        return "已开始{}对局，棋盘 {}x{}".format(game.game_name(), game.board.size, game.board.size)
 
     def _cmd_place(self, args):
-        """落子：place <行> <列>。"""
         if len(args) != 2:
             raise ValueError("用法：place <行> <列>")
         game = self.controller.game
@@ -87,44 +85,33 @@ class ConsoleClient:
         return "落子成功：{} {}".format(args[0], args[1])
 
     def _cmd_pass(self, args):
-        """虚着（仅围棋）。"""
         self.controller.pass_move()
         return "已虚着，轮到对方行棋"
 
     def _cmd_undo(self, args):
-        """悔棋一步。"""
         self.controller.undo()
         return "已悔棋一步"
 
     def _cmd_resign(self, args):
-        """当前行棋方投子认负。"""
         game = self.controller.game
         stone = game.current_stone
         self.controller.resign(stone)
         return "执{}方投子认负，对局结束".format(stone.symbol())
 
     def _cmd_save(self, args):
-        """保存当前局面：save <文件路径>。"""
         if len(args) != 1:
             raise ValueError("用法：save <文件路径>")
         self.controller.save(args[0])
         return "局面已保存到 {}".format(args[0])
 
     def _cmd_load(self, args):
-        """读取存档覆盖当前局面：load <文件路径>。"""
         if len(args) != 1:
             raise ValueError("用法：load <文件路径>")
         game = self.controller.load(args[0])
         return "已读取存档：{}".format(game.game_name())
 
     def _cmd_restart(self, args):
-        """以相同类型和棋盘大小重新开始当前对局。"""
-        game = self.controller.game
-        if game is None:
-            raise RuntimeError("当前没有对局")
-        game_type = type(game).__name__
-        game_type = "gomoku" if game_type == "GomokuGame" else "go"
-        self.controller.new_game(game_type, game.board.size)
+        self.controller.restart()
         return "已重新开始对局"
 
     def _cmd_hint(self, args):
@@ -142,7 +129,6 @@ class ConsoleClient:
 
 
 def main():
-    """程序入口：组装后端控制器并启动客户端。"""
     ConsoleClient(GameController()).run()
 
 
