@@ -1,6 +1,9 @@
 import json
 
+from account import AccountStore, GuestAccount
+from board import Stone
 from game import GomokuGame, GoGame, ReversiGame
+from player import HumanPlayer
 
 
 class GameFactory:
@@ -44,12 +47,31 @@ class GameFactory:
 
 
 class GameController:
-    def __init__(self):
+    def __init__(self, accounts=None):
+        self._accounts = accounts or AccountStore()
         self._game = None
+        self._seats = {stone: HumanPlayer(GuestAccount()) for stone in (Stone.BLACK, Stone.WHITE)}
 
     @property
     def game(self):
         return self._game
+
+    def seat(self, stone):
+        return self._seats[stone]
+
+    def register(self, username, password):
+        return self._accounts.register(username, password)
+
+    def login(self, stone, username, password):
+        account = self._accounts.login(username, password)
+        if any(seat.account is account for seat in self._seats.values()):
+            raise ValueError("该账号已登录，请先 logout")
+        player = HumanPlayer(account)
+        self._seats[stone] = player
+        return player
+
+    def logout(self, stone):
+        self._seats[stone] = HumanPlayer(GuestAccount())
 
     def new_game(self, game_type, size=None):
         self._game = GameFactory.create(game_type, size)

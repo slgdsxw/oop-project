@@ -1,14 +1,18 @@
-from board import Position
-from console_ui import BoardComponent, HintComponent, ScreenBuilder, StatusComponent, TitleComponent
+from board import Position, Stone
+from console_ui import (BoardComponent, HintComponent, PlayerComponent, ScreenBuilder, StatusComponent,
+                        TitleComponent)
 from controller import GameController
 
 
 class ConsoleClient:
+    SEATS = {"black": Stone.BLACK, "white": Stone.WHITE}
+
     def __init__(self, controller):
         self.controller = controller
         self.hint = HintComponent()
         self.screen = (ScreenBuilder()
                        .add(TitleComponent("=== 棋类对战平台 ==="))
+                       .add(PlayerComponent())
                        .add(StatusComponent())
                        .add(BoardComponent())
                        .add(self.hint)
@@ -43,6 +47,9 @@ class ConsoleClient:
         name = parts[0].lower()
         handlers = {
             "start": self._cmd_start,
+            "register": self._cmd_register,
+            "login": self._cmd_login,
+            "logout": self._cmd_logout,
             "place": self._cmd_place,
             "pass": self._cmd_pass,
             "undo": self._cmd_undo,
@@ -74,6 +81,32 @@ class ConsoleClient:
                 raise ValueError("棋盘大小必须是整数")
         game = self.controller.new_game(game_type, size)
         return "已开始{}对局，棋盘 {}x{}".format(game.game_name(), game.board.size, game.board.size)
+
+    def _cmd_register(self, args):
+        if len(args) != 2:
+            raise ValueError("用法：register <用户名> <密码>")
+        self.controller.register(args[0], args[1])
+        return "注册成功，可用 login 登录"
+
+    def _cmd_login(self, args):
+        if len(args) != 3:
+            raise ValueError("用法：login <black|white> <用户名> <密码>")
+        stone = self._seat_arg(args[0])
+        player = self.controller.login(stone, args[1], args[2])
+        return "已登录：{}方 {}".format(stone.label, player.display_text)
+
+    def _cmd_logout(self, args):
+        if len(args) != 1:
+            raise ValueError("用法：logout <black|white>")
+        stone = self._seat_arg(args[0])
+        self.controller.logout(stone)
+        return "{}方已退出登录".format(stone.label)
+
+    def _seat_arg(self, text):
+        stone = self.SEATS.get(text.lower())
+        if stone is None:
+            raise ValueError("方位应为 black 或 white")
+        return stone
 
     def _cmd_place(self, args):
         if len(args) != 2:
@@ -125,7 +158,11 @@ class ConsoleClient:
         return "再见"
 
     def _render(self):
-        return self.screen.render({"game": self.controller.game})
+        return self.screen.render({
+            "game": self.controller.game,
+            "black": self.controller.seat(Stone.BLACK).display_text,
+            "white": self.controller.seat(Stone.WHITE).display_text,
+        })
 
 
 def main():

@@ -18,6 +18,13 @@ class TitleComponent(UIComponent):
         return [self._text]
 
 
+class PlayerComponent(UIComponent):
+    def render(self, context):
+        if context.get("game") is None:
+            return []
+        return ["黑方：{}    白方：{}".format(context.get("black", ""), context.get("white", ""))]
+
+
 class StatusComponent(UIComponent):
     def render(self, context):
         game = context.get("game")
@@ -45,6 +52,9 @@ class BoardComponent(UIComponent):
 class HintComponent(UIComponent):
     COMMANDS = (
         ("start <类型> [大小]", "开始新对局（gomoku/go/reversi，大小 8-19 可省略）"),
+        ("register <用户名> <密码>", "注册账号"),
+        ("login <方位> <用户名> <密码>", "登录到 black 或 white 方位"),
+        ("logout <方位>", "退出登录"),
         ("place <行> <列>", "在指定位置落子"),
         ("pass", "虚着（仅围棋）"),
         ("undo", "悔棋一步"),
@@ -55,7 +65,7 @@ class HintComponent(UIComponent):
         ("hint", "隐藏/显示操作提示"),
         ("quit", "退出程序"),
     )
-    INDENT = 22
+    INDENT = 30
 
     def __init__(self):
         self._visible = True

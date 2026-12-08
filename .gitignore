@@ -4,3 +4,4 @@ __pycache__/
 *.md
 *.pdf
 *.zip
+accounts.json
