@@ -22,6 +22,10 @@ class Account(ABC):
     def record_text(self):
         pass
 
+    @abstractmethod
+    def apply_result(self, won):
+        pass
+
 
 class RegisteredAccount(Account):
     def __init__(self, username, salt, digest, played=0, wins=0):
@@ -54,6 +58,11 @@ class RegisteredAccount(Account):
     def verify(self, password):
         return hmac.compare_digest(self._digest, self._digest_of(self._salt, password))
 
+    def apply_result(self, won):
+        self.played += 1
+        if won:
+            self.wins += 1
+
     def to_dict(self):
         return {
             "salt": self._salt.hex(),
@@ -75,6 +84,9 @@ class GuestAccount(Account):
     @property
     def record_text(self):
         return "未登录"
+
+    def apply_result(self, won):
+        pass
 
 
 class AccountStore:
@@ -103,6 +115,9 @@ class AccountStore:
         if account is None or not account.verify(password):
             raise ValueError("用户名或密码错误")
         return account
+
+    def save(self):
+        self._write(self._load())
 
     def _load(self):
         if self._accounts is None:

@@ -18,6 +18,7 @@ class ConsoleClient:
                        .add(self.hint)
                        .build())
         self._running = False
+        self._reported = None
 
     def run(self):
         self._running = True
@@ -67,6 +68,9 @@ class ConsoleClient:
         game = self.controller.game
         if message and game is not None and game.notice:
             message += "\n" + game.notice
+        if game is not None and game.finished and game is not self._reported:
+            self._reported = game
+            message = (message + "\n" if message else "") + "对局结束，已结算双方战绩"
         return message
 
     def _cmd_start(self, args):
@@ -141,6 +145,7 @@ class ConsoleClient:
         if len(args) != 1:
             raise ValueError("用法：load <文件路径>")
         game = self.controller.load(args[0])
+        self._reported = game
         return "已读取存档：{}".format(game.game_name())
 
     def _cmd_restart(self, args):

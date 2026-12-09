@@ -23,6 +23,9 @@ class Player(ABC):
     def display_text(self):
         return "{}（{}）".format(self.name, self.record_text)
 
+    def settle(self, won):
+        self._account.apply_result(won)
+
 
 class HumanPlayer(Player):
     @property

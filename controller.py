@@ -51,6 +51,7 @@ class GameController:
         self._accounts = accounts or AccountStore()
         self._game = None
         self._seats = {stone: HumanPlayer(GuestAccount()) for stone in (Stone.BLACK, Stone.WHITE)}
+        self._settled = True
 
     @property
     def game(self):
@@ -75,20 +76,24 @@ class GameController:
 
     def new_game(self, game_type, size=None):
         self._game = GameFactory.create(game_type, size)
+        self._settled = False
         return self._game
 
     def restart(self):
         self._require_game()
         self._game = GameFactory.create(GameFactory.type_of(self._game), self._game.board.size)
+        self._settled = False
         return self._game
 
     def place(self, position):
         self._require_active_game()
         self._game.place(position)
+        self._settle()
 
     def pass_move(self):
         self._require_active_game()
         self._game.pass_move()
+        self._settle()
 
     def undo(self):
         self._require_game()
@@ -97,6 +102,7 @@ class GameController:
     def resign(self, stone):
         self._require_game()
         self._game.resign(stone)
+        self._settle()
 
     def save(self, path):
         self._require_game()
@@ -120,7 +126,17 @@ class GameController:
         except (KeyError, ValueError, TypeError, AttributeError) as e:
             raise ValueError("存档数据不合法：{}".format(e))
         self._game = game
+        self._settled = game.finished
         return game
+
+    def _settle(self):
+        if self._settled or not self._game.finished:
+            return
+        self._settled = True
+        winner = self._game.winner
+        for stone, seat in self._seats.items():
+            seat.settle(winner is stone)
+        self._accounts.save()
 
     def _require_game(self):
         if self._game is None:
