@@ -1,9 +1,10 @@
 import json
 
 from account import AccountStore, GuestAccount
+from ai import AIFactory
 from board import Stone
 from game import GomokuGame, GoGame, ReversiGame
-from player import HumanPlayer
+from player import AIPlayer, HumanPlayer
 
 
 class GameFactory:
@@ -51,6 +52,7 @@ class GameController:
         self._accounts = accounts or AccountStore()
         self._game = None
         self._seats = {stone: HumanPlayer(GuestAccount()) for stone in (Stone.BLACK, Stone.WHITE)}
+        self._players = dict(self._seats)
         self._settled = True
 
     @property
@@ -59,6 +61,9 @@ class GameController:
 
     def seat(self, stone):
         return self._seats[stone]
+
+    def player_of(self, stone):
+        return self._players[stone]
 
     def register(self, username, password):
         return self._accounts.register(username, password)
@@ -69,15 +74,33 @@ class GameController:
             raise ValueError("该账号已登录，请先 logout")
         player = HumanPlayer(account)
         self._seats[stone] = player
+        self._adopt(player, stone)
         return player
 
     def logout(self, stone):
-        self._seats[stone] = HumanPlayer(GuestAccount())
+        guest = HumanPlayer(GuestAccount())
+        self._seats[stone] = guest
+        self._adopt(guest, stone)
 
-    def new_game(self, game_type, size=None):
-        self._game = GameFactory.create(game_type, size)
+    def _adopt(self, player, stone):
+        if not self._players[stone].is_ai:
+            self._players[stone] = player
+
+    def new_game(self, game_type, size=None, black_level=None, white_level=None):
+        players = {
+            Stone.BLACK: self._match_player(game_type, Stone.BLACK, black_level),
+            Stone.WHITE: self._match_player(game_type, Stone.WHITE, white_level),
+        }
+        game = GameFactory.create(game_type, size)
+        self._players = players
+        self._game = game
         self._settled = False
-        return self._game
+        return game
+
+    def _match_player(self, game_type, stone, level):
+        if level is None:
+            return self._seats[stone]
+        return AIPlayer(AIFactory.create(game_type, level), level)
 
     def restart(self):
         self._require_game()
@@ -95,14 +118,41 @@ class GameController:
         self._game.pass_move()
         self._settle()
 
+    def play_ai_move(self):
+        self._require_active_game()
+        stone = self._game.current_stone
+        player = self._players[stone]
+        if not player.is_ai:
+            raise RuntimeError("当前行棋方不是AI")
+        move = player.choose(self._game)
+        if move is None:
+            self._game.pass_move()
+        else:
+            self._game.place(move)
+        self._settle()
+        return self._game.history[-1]
+
+    def ai_to_move(self):
+        return self._game is not None and not self._game.finished and self._players[self._game.current_stone].is_ai
+
+    def ai_vs_ai(self):
+        return self._game is not None and all(player.is_ai for player in self._players.values())
+
     def undo(self):
         self._require_game()
         self._game.undo()
+        plies = 1
+        if not self.ai_vs_ai() and self._game.history and self._players[self._game.current_stone].is_ai:
+            self._game.undo()
+            plies += 1
+        return plies
 
-    def resign(self, stone):
+    def resign(self, stone=None):
         self._require_game()
+        stone = self._game.current_stone if stone is None else stone
         self._game.resign(stone)
         self._settle()
+        return stone
 
     def save(self, path):
         self._require_game()
@@ -125,6 +175,7 @@ class GameController:
             game.restore(data)
         except (KeyError, ValueError, TypeError, AttributeError) as e:
             raise ValueError("存档数据不合法：{}".format(e))
+        self._players = dict(self._seats)
         self._game = game
         self._settled = game.finished
         return game
@@ -134,8 +185,8 @@ class GameController:
             return
         self._settled = True
         winner = self._game.winner
-        for stone, seat in self._seats.items():
-            seat.settle(winner is stone)
+        for stone, player in self._players.items():
+            player.settle(winner is stone)
         self._accounts.save()
 
     def _require_game(self):
