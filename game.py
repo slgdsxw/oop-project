@@ -1,3 +1,4 @@
+import copy
 from abc import ABC, abstractmethod
 
 from board import Board, Position, Stone
@@ -59,6 +60,15 @@ class Game(ABC):
     @abstractmethod
     def try_place(self, position):
         pass
+
+    def legal_moves(self):
+        return list(self._board.empty_positions())
+
+    def clone(self):
+        other = copy.copy(self)
+        other._board = self._board.copy()
+        other._history = self._history[:]
+        return other
 
     def place(self, position):
         if self._finished:
@@ -197,6 +207,14 @@ class GoGame(Game):
     def allow_pass(self):
         return True
 
+    def legal_moves(self):
+        stone = self._current_stone
+        moves = []
+        for pos in self._board.empty_positions():
+            if self._resolve(pos.row, pos.col, stone)[1] is None:
+                moves.append(pos)
+        return moves
+
     def try_place(self, position):
         r, c = position.row, position.col
         if not self._board.in_bounds(r, c):
@@ -204,22 +222,25 @@ class GoGame(Game):
         if self._board.get(r, c) is not Stone.EMPTY:
             raise ValueError("该位置已有棋子")
         stone = self._current_stone
-        opponent = stone.opposite()
+        captured, error = self._resolve(r, c, stone)
+        if error is not None:
+            raise ValueError(error)
         self._board.set(r, c, stone)
-        captured = self._capture_groups(opponent)
-        if not captured and self._group_liberty(r, c) == 0:
-            self._board.set(r, c, Stone.EMPTY)
-            raise ValueError("落子后己方棋子无气，不允许自杀")
-        new_key = self._board.key()
-        if new_key in self._position_history:
-            for rr, cc in captured:
-                self._board.set(rr, cc, opponent)
-            self._board.set(r, c, Stone.EMPTY)
-            raise ValueError("落子违反打劫规则（禁止全局同形）")
-        self._position_history.add(new_key)
+        for rr, cc in captured:
+            self._board.set(rr, cc, Stone.EMPTY)
+        self._position_history.add(self._board.key())
         self._history.append(MoveRecord(stone, Position(r, c), captured))
         if self._board.is_full():
             self._score_and_finish()
+
+    def undo(self):
+        super().undo()
+        self._position_history = self._position_keys()
+
+    def clone(self):
+        other = super().clone()
+        other._position_history = set(self._position_history)
+        return other
 
     def _after_pass(self):
         if len(self._history) >= 2 and \
@@ -229,6 +250,23 @@ class GoGame(Game):
 
     def restore(self, data):
         super().restore(data)
+        self._position_history = self._position_keys()
+
+    def _resolve(self, row, col, stone):
+        opponent = stone.opposite()
+        self._board.set(row, col, stone)
+        captured = self._capture_groups(opponent)
+        error = None
+        if not captured and self._group_liberty(row, col) == 0:
+            error = "落子后己方棋子无气，不允许自杀"
+        elif self._board.key() in self._position_history:
+            error = "落子违反打劫规则（禁止全局同形）"
+        self._board.set(row, col, Stone.EMPTY)
+        for r, c in captured:
+            self._board.set(r, c, opponent)
+        return captured, error
+
+    def _position_keys(self):
         scratch = Board(self._board.size)
         keys = {scratch.key()}
         for record in self._history:
@@ -238,7 +276,7 @@ class GoGame(Game):
                 scratch.set(r, c, Stone.EMPTY)
             keys.add(scratch.key())
         keys.add(self._board.key())
-        self._position_history = keys
+        return keys
 
     def _neighbors(self, r, c):
         for dr, dc in ((0, 1), (0, -1), (1, 0), (-1, 0)):
@@ -266,6 +304,9 @@ class GoGame(Game):
                 if self._board.get(nr, nc) is Stone.EMPTY:
                     liberties.add((nr, nc))
         return len(liberties)
+
+    def liberties(self, row, col):
+        return self._group_liberty(row, col)
 
     def _capture_groups(self, color):
         captured = []

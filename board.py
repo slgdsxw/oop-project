@@ -96,5 +96,10 @@ class Board:
     def key(self):
         return tuple(tuple(row) for row in self._grid)
 
+    def copy(self):
+        clone = Board(self._size)
+        clone.load_grid(self._grid)
+        return clone
+
     def load_grid(self, grid):
         self._grid = [row[:] for row in grid]
