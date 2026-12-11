@@ -3,6 +3,10 @@ from abc import ABC, abstractmethod
 from account import GuestAccount
 
 
+def profile_text(profile):
+    return "{}（{}）".format(profile["name"], profile["record"])
+
+
 class Player(ABC):
     def __init__(self, account):
         self._account = account
@@ -26,8 +30,12 @@ class Player(ABC):
         return False
 
     @property
+    def profile(self):
+        return {"name": self.name, "record": self.record_text}
+
+    @property
     def display_text(self):
-        return "{}（{}）".format(self.name, self.record_text)
+        return profile_text(self.profile)
 
     def settle(self, won):
         self._account.apply_result(won)

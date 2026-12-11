@@ -22,6 +22,10 @@ class Account(ABC):
     def record_text(self):
         pass
 
+    @property
+    def profile(self):
+        return {"name": self.name, "record": self.record_text}
+
     @abstractmethod
     def apply_result(self, won):
         pass

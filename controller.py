@@ -1,10 +1,11 @@
-import json
+from datetime import datetime
 
 from account import AccountStore, GuestAccount
 from ai import AIFactory
 from board import Stone
 from game import GomokuGame, GoGame, ReversiGame
-from player import AIPlayer, HumanPlayer
+from player import AIPlayer, HumanPlayer, profile_text
+from replay import Replayer, RecordStore
 
 
 class GameFactory:
@@ -48,8 +49,9 @@ class GameFactory:
 
 
 class GameController:
-    def __init__(self, accounts=None):
+    def __init__(self, accounts=None, records=None):
         self._accounts = accounts or AccountStore()
+        self._records = records or RecordStore()
         self._game = None
         self._seats = {stone: HumanPlayer(GuestAccount()) for stone in (Stone.BLACK, Stone.WHITE)}
         self._players = dict(self._seats)
@@ -156,29 +158,50 @@ class GameController:
 
     def save(self, path):
         self._require_game()
-        try:
-            with open(path, "w", encoding="utf-8") as f:
-                json.dump(self._game.snapshot(), f, ensure_ascii=False, indent=2)
-        except OSError as e:
-            raise RuntimeError("保存局面失败：{}".format(e))
+        return self._records.save(self.recording(), path)
+
+    def recording(self):
+        self._require_game()
+        recording = dict(self._game.snapshot())
+        recording["black"] = self._players[Stone.BLACK].profile
+        recording["white"] = self._players[Stone.WHITE].profile
+        recording["saved_at"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        return recording
 
     def load(self, path):
-        try:
-            with open(path, "r", encoding="utf-8") as f:
-                data = json.load(f)
-        except OSError as e:
-            raise RuntimeError("读取存档失败：{}".format(e))
-        except json.JSONDecodeError:
-            raise RuntimeError("存档文件格式不合法")
-        try:
-            game = GameFactory.create_named(data.get("game"), data.get("size"))
-            game.restore(data)
-        except (KeyError, ValueError, TypeError, AttributeError) as e:
-            raise ValueError("存档数据不合法：{}".format(e))
+        game = self._restore(self._records.load(path))
         self._players = dict(self._seats)
         self._game = game
         self._settled = game.finished
         return game
+
+    def open_replay(self, path):
+        data = self._records.load(path)
+        opening = GameFactory.create_named(data.get("game"), data.get("size"))
+        try:
+            players = {stone: self._player_text(data.get(key))
+                       for stone, key in ((Stone.BLACK, "black"), (Stone.WHITE, "white"))}
+            replayer = Replayer(opening, data["history"], players)
+            replayer.seek(replayer.total)
+            replayer.seek(0)
+        except (AttributeError, IndexError, KeyError, TypeError, ValueError) as e:
+            raise ValueError("录像数据不合法：{}".format(e))
+        return replayer
+
+    def _restore(self, data):
+        game = GameFactory.create_named(data.get("game"), data.get("size"))
+        try:
+            game.restore(data)
+        except (AttributeError, IndexError, KeyError, TypeError, ValueError) as e:
+            raise ValueError("存档数据不合法：{}".format(e))
+        return game
+
+    @staticmethod
+    def _player_text(value):
+        if not (isinstance(value, dict) and isinstance(value.get("name"), str)
+                and isinstance(value.get("record"), str)):
+            value = GuestAccount().profile
+        return profile_text(value)
 
     def _settle(self):
         if self._settled or not self._game.finished:

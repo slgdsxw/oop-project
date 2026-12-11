@@ -49,26 +49,49 @@ class BoardComponent(UIComponent):
         return lines
 
 
+class ReplayComponent(UIComponent):
+    def render(self, context):
+        replayer = context.get("replay")
+        if replayer is None:
+            return []
+        lines = ["{}    进度 {}/{}".format(replayer.describe(), replayer.index, replayer.total)]
+        game = context.get("game")
+        if game.notice:
+            lines.append(game.notice)
+        return lines
+
+
+GAME_COMMANDS = (
+    ("start <类型> [大小] [黑方] [白方]", "开始对局；黑方/白方默认 human，可设为 ai1、ai2"),
+    ("register <用户名> <密码>", "注册账号"),
+    ("login <方位> <用户名> <密码>", "登录到 black 或 white 方位"),
+    ("logout <方位>", "退出登录"),
+    ("place <行> <列>", "在指定位置落子"),
+    ("pass", "虚着（仅围棋）"),
+    ("undo", "悔棋一步"),
+    ("resign", "投子认负"),
+    ("run", "AI-AI 对战中自动下完"),
+    ("save <文件路径>", "保存局面与录像"),
+    ("load <文件路径>", "读取存档继续对局"),
+    ("replay <文件路径>", "回放录像"),
+    ("restart", "重新开始当前对局"),
+    ("hint", "隐藏/显示操作提示"),
+    ("quit", "退出程序"),
+)
+
+REPLAY_COMMANDS = (
+    ("next", "下一步（直接回车同样有效）"),
+    ("prev", "上一步"),
+    ("auto", "自动播放"),
+    ("exit", "退出回放"),
+)
+
+
 class HintComponent(UIComponent):
-    COMMANDS = (
-        ("start <类型> [大小] [黑方] [白方]", "开始对局；黑方/白方默认 human，可设为 ai1、ai2"),
-        ("register <用户名> <密码>", "注册账号"),
-        ("login <方位> <用户名> <密码>", "登录到 black 或 white 方位"),
-        ("logout <方位>", "退出登录"),
-        ("place <行> <列>", "在指定位置落子"),
-        ("pass", "虚着（仅围棋）"),
-        ("undo", "悔棋一步"),
-        ("resign", "投子认负"),
-        ("run", "AI-AI 对战中自动下完"),
-        ("save <文件路径>", "保存当前局面"),
-        ("load <文件路径>", "读取存档"),
-        ("restart", "重新开始当前对局"),
-        ("hint", "隐藏/显示操作提示"),
-        ("quit", "退出程序"),
-    )
     INDENT = 35
 
-    def __init__(self):
+    def __init__(self, commands):
+        self._commands = commands
         self._visible = True
 
     def toggle(self):
@@ -87,7 +110,7 @@ class HintComponent(UIComponent):
             lines.append("  当前对局：{}".format(game.game_name()))
             if context.get("tip"):
                 lines.append("  " + context["tip"])
-        for usage, description in self.COMMANDS:
+        for usage, description in self._commands:
             lines.append("  {}{}".format(self._pad(usage), description))
         return lines
 

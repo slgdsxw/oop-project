@@ -2,8 +2,8 @@ import re
 import time
 
 from board import Position, Stone
-from console_ui import (BoardComponent, HintComponent, PlayerComponent, ScreenBuilder, StatusComponent,
-                        TitleComponent)
+from console_ui import (GAME_COMMANDS, REPLAY_COMMANDS, BoardComponent, HintComponent, PlayerComponent,
+                        ReplayComponent, ScreenBuilder, StatusComponent, TitleComponent)
 from controller import GameController
 
 
@@ -14,7 +14,7 @@ class ConsoleClient:
 
     def __init__(self, controller):
         self.controller = controller
-        self.hint = HintComponent()
+        self.hint = HintComponent(GAME_COMMANDS)
         self.screen = (ScreenBuilder()
                        .add(TitleComponent("=== 棋类对战平台 ==="))
                        .add(PlayerComponent())
@@ -22,22 +22,31 @@ class ConsoleClient:
                        .add(BoardComponent())
                        .add(self.hint)
                        .build())
+        self.replay_screen = (ScreenBuilder()
+                              .add(TitleComponent("=== 录像回放 ==="))
+                              .add(PlayerComponent())
+                              .add(ReplayComponent())
+                              .add(StatusComponent())
+                              .add(BoardComponent())
+                              .add(HintComponent(REPLAY_COMMANDS))
+                              .build())
         self._running = False
         self._reported = None
+        self._replay = None
 
     def run(self):
         self._running = True
         print(self._render())
         while self._running:
             try:
-                line = input("> ")
+                line = input("回放> " if self._replay else "> ")
             except (EOFError, KeyboardInterrupt):
                 print()
                 break
             try:
                 messages = self.handle(line)
             except KeyboardInterrupt:
-                messages = ["[已中断自动对局]"]
+                messages = ["[已中断]"]
             except (ValueError, RuntimeError) as e:
                 messages = ["[错误] {}".format(e)]
             print("\n".join(messages))
@@ -47,6 +56,8 @@ class ConsoleClient:
         self._running = False
 
     def handle(self, line):
+        if self._replay is not None:
+            return self._handle_replay(line)
         parts = line.split()
         if not parts:
             if not self.controller.ai_vs_ai():
@@ -66,6 +77,7 @@ class ConsoleClient:
             "run": self._cmd_run,
             "save": self._cmd_save,
             "load": self._cmd_load,
+            "replay": self._cmd_replay,
             "restart": self._cmd_restart,
             "hint": self._cmd_hint,
             "quit": self._cmd_quit,
@@ -74,6 +86,24 @@ class ConsoleClient:
         if handler is None:
             raise ValueError("无法识别的指令：{}（输入 hint 查看帮助）".format(name))
         return self._complete(handler(parts[1:]))
+
+    def _handle_replay(self, line):
+        parts = line.split()
+        if not parts:
+            parts = ["next"]
+        handlers = {
+            "next": self._cmd_next,
+            "n": self._cmd_next,
+            "prev": self._cmd_prev,
+            "p": self._cmd_prev,
+            "auto": self._cmd_auto,
+            "exit": self._cmd_exit,
+            "quit": self._cmd_quit,
+        }
+        handler = handlers.get(parts[0].lower())
+        if handler is None:
+            raise ValueError("回放模式中可用指令：next / prev / auto / exit")
+        return handler(parts[1:])
 
     def _complete(self, messages):
         game = self.controller.game
@@ -211,6 +241,37 @@ class ConsoleClient:
         self._reported = game
         return ["已读取存档：{}".format(game.game_name())]
 
+    def _cmd_replay(self, args):
+        if len(args) != 1:
+            raise ValueError("用法：replay <文件路径>")
+        self._replay = self.controller.open_replay(args[0])
+        return ["进入回放：{}，共 {} 手".format(self._replay.game.game_name(), self._replay.total)]
+
+    def _cmd_next(self, args):
+        if not self._replay.has_next:
+            raise RuntimeError("已经是最后一手")
+        return [self._replay.next()]
+
+    def _cmd_prev(self, args):
+        if not self._replay.has_prev:
+            raise RuntimeError("已经是初始局面")
+        return [self._replay.prev()]
+
+    def _cmd_auto(self, args):
+        if not self._replay.has_next:
+            raise RuntimeError("已经播放到最后一手")
+        while True:
+            line = self._replay.next()
+            if not self._replay.has_next:
+                return [line]
+            print(line)
+            print(self._render())
+            time.sleep(self.PAUSE)
+
+    def _cmd_exit(self, args):
+        self._replay = None
+        return ["已退出回放"]
+
     def _cmd_restart(self, args):
         self.controller.restart()
         return ["已重新开始对局"]
@@ -226,7 +287,18 @@ class ConsoleClient:
         return ["再见"]
 
     def _render(self):
+        if self._replay is not None:
+            return self.replay_screen.render(self._replay_context())
         return self.screen.render(self._context())
+
+    def _replay_context(self):
+        replayer = self._replay
+        return {
+            "game": replayer.game,
+            "replay": replayer,
+            "black": replayer.player_text(Stone.BLACK),
+            "white": replayer.player_text(Stone.WHITE),
+        }
 
     def _context(self):
         game = self.controller.game
