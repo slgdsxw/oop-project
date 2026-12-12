@@ -78,6 +78,7 @@ class ConsoleClient:
             "save": self._cmd_save,
             "load": self._cmd_load,
             "replay": self._cmd_replay,
+            "records": self._cmd_records,
             "restart": self._cmd_restart,
             "hint": self._cmd_hint,
             "quit": self._cmd_quit,
@@ -229,10 +230,22 @@ class ConsoleClient:
         raise RuntimeError("对局已结束")
 
     def _cmd_save(self, args):
-        if len(args) != 1:
-            raise ValueError("用法：save <文件路径>")
-        self.controller.save(args[0])
-        return ["局面已保存到 {}".format(args[0])]
+        if len(args) > 1:
+            raise ValueError("用法：save [文件路径]")
+        paths = self.controller.save(args[0] if args else None)
+        if args:
+            return ["局面已保存到 {}".format(paths[0])]
+        return ["录像已保存到 {}".format("、".join(paths))]
+
+    def _cmd_records(self, args):
+        lines = []
+        for name, items in self.controller.recordings():
+            lines.append("{} 的录像：".format(name))
+            if items:
+                lines.extend("  {}  {}".format(path, text) for path, text in items)
+            else:
+                lines.append("  （暂无录像）")
+        return lines
 
     def _cmd_load(self, args):
         if len(args) != 1:

@@ -26,6 +26,11 @@ class Account(ABC):
     def profile(self):
         return {"name": self.name, "record": self.record_text}
 
+    @property
+    @abstractmethod
+    def is_registered(self):
+        pass
+
     @abstractmethod
     def apply_result(self, won):
         pass
@@ -59,6 +64,10 @@ class RegisteredAccount(Account):
     def record_text(self):
         return "{}战 {}胜".format(self.played, self.wins)
 
+    @property
+    def is_registered(self):
+        return True
+
     def verify(self, password):
         return hmac.compare_digest(self._digest, self._digest_of(self._salt, password))
 
@@ -88,6 +97,10 @@ class GuestAccount(Account):
     @property
     def record_text(self):
         return "未登录"
+
+    @property
+    def is_registered(self):
+        return False
 
     def apply_result(self, won):
         pass

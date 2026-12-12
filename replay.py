@@ -1,9 +1,14 @@
 import json
+import os
+from datetime import datetime
 
 from board import Position, Stone
 
 
 class RecordStore:
+    def __init__(self, root="replays"):
+        self._root = root
+
     def load(self, path):
         try:
             with open(path, "r", encoding="utf-8") as f:
@@ -23,6 +28,35 @@ class RecordStore:
         except OSError as e:
             raise RuntimeError("保存局面失败：{}".format(e))
         return path
+
+    def save_for(self, data, username):
+        folder = os.path.join(self._root, username)
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        serial = 0
+        path = os.path.join(folder, stamp + ".json")
+        while os.path.exists(path):
+            serial += 1
+            path = os.path.join(folder, "{}-{}.json".format(stamp, serial))
+        try:
+            os.makedirs(folder, exist_ok=True)
+        except OSError as e:
+            raise RuntimeError("保存局面失败：{}".format(e))
+        self.save(data, path)
+        return path
+
+    def list_for(self, username):
+        folder = os.path.join(self._root, username)
+        if not os.path.isdir(folder):
+            return []
+        recordings = []
+        for name in sorted(os.listdir(folder), reverse=True):
+            path = os.path.join(folder, name)
+            if name.endswith(".json") and os.path.isfile(path):
+                try:
+                    recordings.append((path, self.load(path)))
+                except RuntimeError:
+                    continue
+        return recordings
 
 
 class Replayer:

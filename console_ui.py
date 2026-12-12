@@ -71,8 +71,9 @@ GAME_COMMANDS = (
     ("undo", "悔棋一步"),
     ("resign", "投子认负"),
     ("run", "AI-AI 对战中自动下完"),
-    ("save <文件路径>", "保存局面与录像"),
+    ("save [文件路径]", "保存局面与录像，省略路径时归入登录账号"),
     ("load <文件路径>", "读取存档继续对局"),
+    ("records", "查看登录账号的录像"),
     ("replay <文件路径>", "回放录像"),
     ("restart", "重新开始当前对局"),
     ("hint", "隐藏/显示操作提示"),
@@ -88,10 +89,9 @@ REPLAY_COMMANDS = (
 
 
 class HintComponent(UIComponent):
-    INDENT = 35
-
     def __init__(self, commands):
         self._commands = commands
+        self._indent = max(self._width(usage) for usage, _ in commands) + 4
         self._visible = True
 
     def toggle(self):
@@ -115,8 +115,11 @@ class HintComponent(UIComponent):
         return lines
 
     def _pad(self, text):
-        width = sum(2 if unicodedata.east_asian_width(ch) in "WF" else 1 for ch in text)
-        return text + " " * max(1, self.INDENT - width)
+        return text + " " * max(1, self._indent - self._width(text))
+
+    @staticmethod
+    def _width(text):
+        return sum(2 if unicodedata.east_asian_width(ch) in "WF" else 1 for ch in text)
 
 
 class ScreenBuilder:

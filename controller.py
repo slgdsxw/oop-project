@@ -156,13 +156,32 @@ class GameController:
         self._settle()
         return stone
 
-    def save(self, path):
+    def save(self, path=None):
         self._require_game()
-        return self._records.save(self.recording(), path)
+        recording = self.recording()
+        if path is not None:
+            return [self._records.save(recording, path)]
+        owners = [player.account.name for player in self._players.values()
+                  if not player.is_ai and player.account.is_registered]
+        if not owners:
+            raise RuntimeError("没有已登录的玩家，请指定文件路径")
+        return [self._records.save_for(recording, owner) for owner in owners]
+
+    def recordings(self):
+        recordings = []
+        for seat in self._seats.values():
+            if seat.account.is_registered:
+                name = seat.account.name
+                recordings.append((name, [(path, self._recording_text(data))
+                                          for path, data in self._records.list_for(name)]))
+        if not recordings:
+            raise RuntimeError("没有已登录的玩家，请先 login")
+        return recordings
 
     def recording(self):
         self._require_game()
         recording = dict(self._game.snapshot())
+        recording["game_name"] = self._game.game_name()
         recording["black"] = self._players[Stone.BLACK].profile
         recording["white"] = self._players[Stone.WHITE].profile
         recording["saved_at"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
@@ -198,10 +217,21 @@ class GameController:
 
     @staticmethod
     def _player_text(value):
-        if not (isinstance(value, dict) and isinstance(value.get("name"), str)
-                and isinstance(value.get("record"), str)):
+        if not isinstance(value, dict):
             value = GuestAccount().profile
         return profile_text(value)
+
+    @staticmethod
+    def _player_name(value):
+        if isinstance(value, dict) and "name" in value:
+            return value["name"]
+        return GuestAccount().name
+
+    def _recording_text(self, data):
+        result = data.get("result") or "未终局"
+        return "{}  {} 对 {}  {}  {}".format(data.get("game_name") or data.get("game"),
+                                             self._player_name(data.get("black")),
+                                             self._player_name(data.get("white")), result, data.get("saved_at", ""))
 
     def _settle(self):
         if self._settled or not self._game.finished:
