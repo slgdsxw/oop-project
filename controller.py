@@ -202,10 +202,16 @@ class GameController:
                        for stone, key in ((Stone.BLACK, "black"), (Stone.WHITE, "white"))}
             replayer = Replayer(opening, data["history"], players)
             replayer.seek(replayer.total)
+            if replayer.game.board.key() != self._board_key(data):
+                raise ValueError("着法记录与存档局面不一致")
             replayer.seek(0)
         except (AttributeError, IndexError, KeyError, TypeError, ValueError) as e:
             raise ValueError("录像数据不合法：{}".format(e))
         return replayer
+
+    @staticmethod
+    def _board_key(data):
+        return tuple(tuple(Stone[cell] for cell in row) for row in data["board"])
 
     def _restore(self, data):
         game = GameFactory.create_named(data.get("game"), data.get("size"))
