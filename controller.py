@@ -61,11 +61,11 @@ class GameController:
     def game(self):
         return self._game
 
-    def seat(self, stone):
-        return self._seats[stone]
-
     def player_of(self, stone):
         return self._players[stone]
+
+    def take_notice(self):
+        return self._game.take_notice() if self._game is not None else ""
 
     def register(self, username, password):
         return self._accounts.register(username, password)

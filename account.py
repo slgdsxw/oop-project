@@ -134,7 +134,9 @@ class AccountStore:
         return account
 
     def save(self):
-        self._write(self._load())
+        accounts = self._load()
+        if accounts:
+            self._write(accounts)
 
     def _load(self):
         if self._accounts is None:

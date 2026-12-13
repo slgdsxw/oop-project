@@ -49,6 +49,10 @@ class Game(ABC):
     def notice(self):
         return self._notice
 
+    def take_notice(self):
+        notice, self._notice = self._notice, ""
+        return notice
+
     @abstractmethod
     def game_name(self):
         pass
@@ -104,6 +108,7 @@ class Game(ABC):
     def resign(self, stone):
         if self._finished:
             raise RuntimeError("对局已结束")
+        self._notice = ""
         self._finish(stone.opposite(), "执{}方投子认负".format(stone.symbol()))
 
     def _after_pass(self):
@@ -211,7 +216,8 @@ class GoGame(Game):
         stone = self._current_stone
         moves = []
         for pos in self._board.empty_positions():
-            if self._resolve(pos.row, pos.col, stone)[1] is None:
+            _, error = self._resolve(pos.row, pos.col, stone)
+            if error is None:
                 moves.append(pos)
         return moves
 
@@ -297,7 +303,6 @@ class GoGame(Game):
         return group
 
     def _group_liberty(self, r, c):
-        color = self._board.get(r, c)
         liberties = set()
         for gr, gc in self._collect_group(r, c):
             for nr, nc in self._neighbors(gr, gc):

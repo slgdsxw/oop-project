@@ -107,13 +107,12 @@ class ConsoleClient:
         return handler(parts[1:])
 
     def _complete(self, messages):
-        game = self.controller.game
-        if game is None:
-            return messages
-        if game.notice:
-            messages.append(game.notice)
+        notice = self.controller.take_notice()
+        if notice:
+            messages.append(notice)
         messages.extend(self._auto_reply())
-        if game.finished and game is not self._reported:
+        game = self.controller.game
+        if game is not None and game.finished and game is not self._reported:
             self._reported = game
             messages.append("对局结束，已结算双方战绩")
         return messages
@@ -124,8 +123,9 @@ class ConsoleClient:
             return messages
         while self.controller.ai_to_move():
             messages.append(self._describe(self.controller.play_ai_move()))
-            if self.controller.game.notice:
-                messages.append(self.controller.game.notice)
+            notice = self.controller.take_notice()
+            if notice:
+                messages.append(notice)
         return messages
 
     def _describe(self, record):
