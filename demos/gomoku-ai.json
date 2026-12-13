@@ -1,0 +1,230 @@
+{
+  "game": "GomokuGame",
+  "size": 8,
+  "current": "BLACK",
+  "finished": true,
+  "winner": "WHITE",
+  "result": "执O方连成五子获胜",
+  "board": [
+    [
+      "EMPTY",
+      "EMPTY",
+      "BLACK",
+      "EMPTY",
+      "EMPTY",
+      "EMPTY",
+      "EMPTY",
+      "EMPTY"
+    ],
+    [
+      "EMPTY",
+      "EMPTY",
+      "EMPTY",
+      "EMPTY",
+      "EMPTY",
+      "EMPTY",
+      "EMPTY",
+      "EMPTY"
+    ],
+    [
+      "EMPTY",
+      "EMPTY",
+      "EMPTY",
+      "WHITE",
+      "BLACK",
+      "EMPTY",
+      "EMPTY",
+      "EMPTY"
+    ],
+    [
+      "EMPTY",
+      "EMPTY",
+      "BLACK",
+      "EMPTY",
+      "EMPTY",
+      "EMPTY",
+      "EMPTY",
+      "EMPTY"
+    ],
+    [
+      "EMPTY",
+      "BLACK",
+      "WHITE",
+      "BLACK",
+      "EMPTY",
+      "EMPTY",
+      "BLACK",
+      "EMPTY"
+    ],
+    [
+      "WHITE",
+      "WHITE",
+      "WHITE",
+      "WHITE",
+      "WHITE",
+      "BLACK",
+      "EMPTY",
+      "EMPTY"
+    ],
+    [
+      "EMPTY",
+      "BLACK",
+      "WHITE",
+      "EMPTY",
+      "EMPTY",
+      "EMPTY",
+      "EMPTY",
+      "EMPTY"
+    ],
+    [
+      "EMPTY",
+      "EMPTY",
+      "EMPTY",
+      "EMPTY",
+      "EMPTY",
+      "EMPTY",
+      "EMPTY",
+      "EMPTY"
+    ]
+  ],
+  "history": [
+    {
+      "stone": "BLACK",
+      "pos": [
+        6,
+        1
+      ],
+      "captured": []
+    },
+    {
+      "stone": "WHITE",
+      "pos": [
+        5,
+        2
+      ],
+      "captured": []
+    },
+    {
+      "stone": "BLACK",
+      "pos": [
+        0,
+        2
+      ],
+      "captured": []
+    },
+    {
+      "stone": "WHITE",
+      "pos": [
+        6,
+        2
+      ],
+      "captured": []
+    },
+    {
+      "stone": "BLACK",
+      "pos": [
+        4,
+        1
+      ],
+      "captured": []
+    },
+    {
+      "stone": "WHITE",
+      "pos": [
+        4,
+        2
+      ],
+      "captured": []
+    },
+    {
+      "stone": "BLACK",
+      "pos": [
+        3,
+        2
+      ],
+      "captured": []
+    },
+    {
+      "stone": "WHITE",
+      "pos": [
+        2,
+        3
+      ],
+      "captured": []
+    },
+    {
+      "stone": "BLACK",
+      "pos": [
+        4,
+        3
+      ],
+      "captured": []
+    },
+    {
+      "stone": "WHITE",
+      "pos": [
+        5,
+        4
+      ],
+      "captured": []
+    },
+    {
+      "stone": "BLACK",
+      "pos": [
+        5,
+        5
+      ],
+      "captured": []
+    },
+    {
+      "stone": "WHITE",
+      "pos": [
+        5,
+        1
+      ],
+      "captured": []
+    },
+    {
+      "stone": "BLACK",
+      "pos": [
+        4,
+        6
+      ],
+      "captured": []
+    },
+    {
+      "stone": "WHITE",
+      "pos": [
+        5,
+        3
+      ],
+      "captured": []
+    },
+    {
+      "stone": "BLACK",
+      "pos": [
+        2,
+        4
+      ],
+      "captured": []
+    },
+    {
+      "stone": "WHITE",
+      "pos": [
+        5,
+        0
+      ],
+      "captured": []
+    }
+  ],
+  "game_name": "五子棋",
+  "black": {
+    "name": "AI",
+    "record": "1级"
+  },
+  "white": {
+    "name": "AI",
+    "record": "2级"
+  },
+  "saved_at": "2026-12-13 15:12:40"
+}
