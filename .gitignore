@@ -1,3 +1,6 @@
 __pycache__/
 *.pyc
-~$*.docx
+*.docx
+*.md
+*.pdf
+*.zip
