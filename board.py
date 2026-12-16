@@ -1,7 +1,11 @@
+"""棋盘模型：棋子枚举、坐标与棋盘"""
+
 from enum import Enum
 
 
 class Stone(Enum):
+    """棋子：空、黑、白"""
+
     EMPTY = 0
     BLACK = 1
     WHITE = 2
@@ -20,6 +24,8 @@ class Stone(Enum):
 
 
 class Position:
+    """棋盘坐标，行列从 0 开始，显示时转为从 1 开始"""
+
     def __init__(self, row, col):
         self.row = row
         self.col = col
@@ -55,6 +61,8 @@ class Position:
 
 
 class Board:
+    """方格棋盘，只负责存取棋子，不含规则"""
+
     def __init__(self, size):
         self._size = size
         self._grid = [[Stone.EMPTY for _ in range(size)] for _ in range(size)]
@@ -94,9 +102,11 @@ class Board:
                     yield Position(r, c)
 
     def key(self):
+        """局面的可哈希表示，用于禁止全局同形"""
         return tuple(tuple(row) for row in self._grid)
 
     def copy(self):
+        """深拷贝棋盘，供 AI 试演落子时使用"""
         clone = Board(self._size)
         clone.load_grid(self._grid)
         return clone

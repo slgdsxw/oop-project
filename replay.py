@@ -1,3 +1,5 @@
+"""录像文件的存取与回放器"""
+
 import json
 import os
 from datetime import datetime
@@ -6,10 +8,13 @@ from board import Position, Stone
 
 
 class RecordStore:
+    """录像文件存取：按用户名分目录保存，使录像与账号关联"""
+
     def __init__(self, root="replays"):
         self._root = root
 
     def load(self, path):
+        """读取并解析 JSON 存档，失败时转为 RuntimeError"""
         try:
             with open(path, "r", encoding="utf-8") as f:
                 data = json.load(f)
@@ -30,6 +35,7 @@ class RecordStore:
         return path
 
     def save_for(self, data, username):
+        """保存到 replays/<用户名>/<时间戳>.json，同一秒内重名时追加序号"""
         folder = os.path.join(self._root, username)
         stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
         serial = 0
@@ -45,6 +51,7 @@ class RecordStore:
         return path
 
     def list_for(self, username):
+        """按时间从新到旧列出某用户的全部录像（文件路径与内容）"""
         folder = os.path.join(self._root, username)
         if not os.path.isdir(folder):
             return []
@@ -60,6 +67,8 @@ class RecordStore:
 
 
 class Replayer:
+    """回放器：从初始局面重放着法，支持前进、后退与定位"""
+
     def __init__(self, game, records, players):
         self._opening = game
         self._players = players
@@ -95,12 +104,15 @@ class Replayer:
         return self._players[stone]
 
     def next(self):
+        """前进一手，返回该手的描述"""
         return self.seek(self._index + 1)
 
     def prev(self):
+        """后退一手，返回该手的描述"""
         return self.seek(self._index - 1)
 
     def seek(self, index):
+        """定位到第 index 手（越界自动截断）：从初始局面重新推演前 index 手"""
         index = max(0, min(index, self.total))
         game = self._opening.clone()
         for number in range(index):
@@ -117,6 +129,7 @@ class Replayer:
         return "第 {} 手：执{}方{}".format(self._index, stone.symbol(), action)
 
     def _apply(self, game, number):
+        """在 game 上执行记录中的第 number 手，行棋方不符或不合法时抛出 ValueError"""
         stone, position = self._moves[number]
         try:
             if game.finished or game.current_stone is not stone:

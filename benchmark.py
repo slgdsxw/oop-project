@@ -1,3 +1,5 @@
+"""AI 对战胜率统计：二级 AI 与一级 AI 各执黑白交替对战"""
+
 import argparse
 import random
 import time
@@ -11,6 +13,7 @@ MATCHUPS = (("gomoku", 15, "五子棋"), ("reversi", 8, "黑白棋"))
 
 
 def play(game_type, size, levels, seed):
+    """下一局完整的 AI 对 AI 对局，返回获胜方"""
     random.seed(seed)
     game = GameFactory.create(game_type, size)
     strategies = {Stone.BLACK: AIFactory.create(game_type, levels[0]),
@@ -25,6 +28,7 @@ def play(game_type, size, levels, seed):
 
 
 def compare(game_type, size, name, rounds):
+    """每轮交换黑白，统计二级 AI 的胜率"""
     table = Counter()
     start = time.time()
     for seed in range(rounds):

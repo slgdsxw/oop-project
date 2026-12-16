@@ -1,3 +1,5 @@
+"""控制台界面：界面组件与界面建造者"""
+
 import unicodedata
 from abc import ABC, abstractmethod
 
@@ -5,12 +7,16 @@ from board import Stone
 
 
 class UIComponent(ABC):
+    """界面组件接口：把上下文数据渲染成若干行文本"""
+
     @abstractmethod
     def render(self, context):
         pass
 
 
 class TitleComponent(UIComponent):
+    """标题行"""
+
     def __init__(self, text):
         self._text = text
 
@@ -19,6 +25,8 @@ class TitleComponent(UIComponent):
 
 
 class PlayerComponent(UIComponent):
+    """双方参与者信息行"""
+
     def render(self, context):
         if context.get("game") is None:
             return []
@@ -26,6 +34,8 @@ class PlayerComponent(UIComponent):
 
 
 class StatusComponent(UIComponent):
+    """状态行：无对局、终局结果或当前行棋方"""
+
     def render(self, context):
         game = context.get("game")
         if game is None:
@@ -36,6 +46,8 @@ class StatusComponent(UIComponent):
 
 
 class BoardComponent(UIComponent):
+    """棋盘，带从 1 开始的行列号"""
+
     def render(self, context):
         game = context.get("game")
         if game is None:
@@ -50,6 +62,8 @@ class BoardComponent(UIComponent):
 
 
 class ReplayComponent(UIComponent):
+    """回放进度与对局提示行"""
+
     def render(self, context):
         replayer = context.get("replay")
         if replayer is None:
@@ -89,6 +103,8 @@ REPLAY_COMMANDS = (
 
 
 class HintComponent(UIComponent):
+    """操作提示组件，可隐藏；指令与说明按显示宽度对齐"""
+
     def __init__(self, commands):
         self._commands = commands
         self._indent = max(self._width(usage) for usage, _ in commands) + 4
@@ -119,10 +135,13 @@ class HintComponent(UIComponent):
 
     @staticmethod
     def _width(text):
+        """按东亚字符宽度计算显示宽度，汉字占两列"""
         return sum(2 if unicodedata.east_asian_width(ch) in "WF" else 1 for ch in text)
 
 
 class ScreenBuilder:
+    """界面建造者（建造者模式）：逐个添加组件后 build 出界面"""
+
     def __init__(self):
         self._components = []
 
@@ -135,6 +154,8 @@ class ScreenBuilder:
 
 
 class Screen:
+    """界面：依次渲染各组件，非空输出之间空一行"""
+
     def __init__(self, components):
         self._components = components
 

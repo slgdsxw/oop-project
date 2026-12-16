@@ -1,3 +1,5 @@
+"""客户端：控制台命令循环、指令分发与程序入口"""
+
 import re
 import time
 
@@ -8,13 +10,16 @@ from controller import GameController
 
 
 class ConsoleClient:
+    """控制台客户端：把一行输入分发给对应指令，并渲染界面"""
+
     SEATS = {"black": Stone.BLACK, "white": Stone.WHITE}
-    SIDE_PATTERN = re.compile(r"human|ai\d?")
-    PAUSE = 0.3
+    SIDE_PATTERN = re.compile(r"human|ai\d?")  # 对战方取值：human 或 ai 加等级
+    PAUSE = 0.3  # 自动对局、自动播放时每步的间隔（秒）
 
     def __init__(self, controller):
         self.controller = controller
         self.hint = HintComponent(GAME_COMMANDS)
+        # 对局界面与回放界面由同一批组件类搭配而成
         self.screen = (ScreenBuilder()
                        .add(TitleComponent("=== 棋类对战平台 ==="))
                        .add(PlayerComponent())
@@ -35,6 +40,7 @@ class ConsoleClient:
         self._replay = None
 
     def run(self):
+        """主循环：读入一行、处理、打印消息并重新渲染，Ctrl+C 退出"""
         self._running = True
         print(self._render())
         while self._running:
@@ -56,6 +62,7 @@ class ConsoleClient:
         self._running = False
 
     def handle(self, line):
+        """分发指令；AI 对 AI 时空行等于单步"""
         if self._replay is not None:
             return self._handle_replay(line)
         parts = line.split()
@@ -89,6 +96,7 @@ class ConsoleClient:
         return self._complete(handler(parts[1:]))
 
     def _handle_replay(self, line):
+        """回放模式下的指令分发，空行等于下一步"""
         parts = line.split()
         if not parts:
             parts = ["next"]
@@ -107,6 +115,7 @@ class ConsoleClient:
         return handler(parts[1:])
 
     def _complete(self, messages):
+        """指令执行后的统一收尾：附加对局提示、让 AI 自动应手、对局结束时提示已结算"""
         notice = self.controller.take_notice()
         if notice:
             messages.append(notice)
@@ -118,6 +127,7 @@ class ConsoleClient:
         return messages
 
     def _auto_reply(self):
+        """玩家对 AI 时，让 AI 把该它走的棋走完"""
         messages = []
         if self.controller.ai_vs_ai():
             return messages
@@ -134,6 +144,7 @@ class ConsoleClient:
         return "{} 执{}方{}".format(player, record.stone.symbol(), action)
 
     def _cmd_start(self, args):
+        """开始对局：start <类型> [大小] [黑方] [白方]"""
         usage = "用法：start <gomoku|go|reversi> [大小] [黑方] [白方]"
         if not 1 <= len(args) <= 4:
             raise ValueError(usage)
@@ -215,6 +226,7 @@ class ConsoleClient:
         return [self._describe(self.controller.play_ai_move())]
 
     def _cmd_run(self, args):
+        """AI 对 AI 时自动下完，每步间隔 PAUSE 秒便于观看"""
         if not self.controller.ai_vs_ai():
             raise RuntimeError("自动对局仅用于 AI-AI 对战")
         played = 0
@@ -230,6 +242,7 @@ class ConsoleClient:
         raise RuntimeError("对局已结束")
 
     def _cmd_save(self, args):
+        """保存录像；省略路径时归入登录账号，可能同时属于多位玩家"""
         if len(args) > 1:
             raise ValueError("用法：save [文件路径]")
         paths = self.controller.save(args[0] if args else None)
@@ -255,6 +268,7 @@ class ConsoleClient:
         return ["已读取存档：{}".format(game.game_name())]
 
     def _cmd_replay(self, args):
+        """进入回放模式，直到 exit"""
         if len(args) != 1:
             raise ValueError("用法：replay <文件路径>")
         self._replay = self.controller.open_replay(args[0])
@@ -271,6 +285,7 @@ class ConsoleClient:
         return [self._replay.prev()]
 
     def _cmd_auto(self, args):
+        """自动播放到最后一手"""
         if not self._replay.has_next:
             raise RuntimeError("已经播放到最后一手")
         while True:

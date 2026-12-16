@@ -1,3 +1,5 @@
+"""游戏工厂与后端控制门面：客户端只与本模块交互"""
+
 from datetime import datetime
 
 from account import AccountStore, GuestAccount
@@ -9,6 +11,8 @@ from replay import Replayer, RecordStore
 
 
 class GameFactory:
+    """游戏工厂（简单工厂 + 注册表）：新增棋类只需在注册表中登记一个 Game 子类"""
+
     _registry = {
         "gomoku": (GomokuGame, 15),
         "go": (GoGame, 9),
@@ -21,6 +25,7 @@ class GameFactory:
 
     @classmethod
     def create(cls, game_type, size=None):
+        """按类型名创建对局，size 省略时用该棋类的默认大小"""
         entry = cls._registry.get(game_type)
         if entry is None:
             raise ValueError("不支持的游戏类型：{}".format(game_type))
@@ -29,6 +34,7 @@ class GameFactory:
 
     @classmethod
     def create_named(cls, class_name, size):
+        """按类名创建对局，供读取存档和回放时还原对局类型"""
         for game_cls, _ in cls._registry.values():
             if game_cls.__name__ == class_name:
                 return cls._build(game_cls, size)
@@ -36,6 +42,7 @@ class GameFactory:
 
     @classmethod
     def type_of(cls, game):
+        """由对局实例反查类型名"""
         for game_type, (game_cls, _) in cls._registry.items():
             if isinstance(game, game_cls):
                 return game_type
@@ -49,13 +56,16 @@ class GameFactory:
 
 
 class GameController:
+    """控制门面（门面模式）：维护当前对局、双方参与者与登录状态，协调账号与录像存储"""
+
     def __init__(self, accounts=None, records=None):
         self._accounts = accounts or AccountStore()
         self._records = records or RecordStore()
         self._game = None
+        # 各方位已登录的玩家，默认游客
         self._seats = {stone: HumanPlayer(GuestAccount()) for stone in (Stone.BLACK, Stone.WHITE)}
-        self._players = dict(self._seats)
-        self._settled = True
+        self._players = dict(self._seats)  # 当前对局的实际参与者，可能被 AI 替换
+        self._settled = True  # 当前对局是否已结算过战绩
 
     @property
     def game(self):
@@ -65,12 +75,14 @@ class GameController:
         return self._players[stone]
 
     def take_notice(self):
+        """转交对局产生的一次性提示（如被迫弃权）"""
         return self._game.take_notice() if self._game is not None else ""
 
     def register(self, username, password):
         return self._accounts.register(username, password)
 
     def login(self, stone, username, password):
+        """登录到指定方位，同一账号不能同时占用两个方位"""
         account = self._accounts.login(username, password)
         if any(seat.account is account for seat in self._seats.values()):
             raise ValueError("该账号已登录，请先 logout")
@@ -80,15 +92,18 @@ class GameController:
         return player
 
     def logout(self, stone):
+        """退出登录，该方位恢复为游客"""
         guest = HumanPlayer(GuestAccount())
         self._seats[stone] = guest
         self._adopt(guest, stone)
 
     def _adopt(self, player, stone):
+        """新玩家接管该方位上的人类参与者，进行中的对局立即生效"""
         if not self._players[stone].is_ai:
             self._players[stone] = player
 
     def new_game(self, game_type, size=None, black_level=None, white_level=None):
+        """开始新对局：未指定 AI 的方位沿用已登录的玩家，指定 AI 的方位由工厂创建"""
         players = {
             Stone.BLACK: self._match_player(game_type, Stone.BLACK, black_level),
             Stone.WHITE: self._match_player(game_type, Stone.WHITE, white_level),
@@ -105,6 +120,7 @@ class GameController:
         return AIPlayer(AIFactory.create(game_type, level), level)
 
     def restart(self):
+        """以相同棋类和大小重新开始"""
         self._require_game()
         self._game = GameFactory.create(GameFactory.type_of(self._game), self._game.board.size)
         self._settled = False
@@ -121,6 +137,7 @@ class GameController:
         self._settle()
 
     def play_ai_move(self):
+        """让当前行棋的 AI 走一步：有落点则落子，返回 None 则虚着"""
         self._require_active_game()
         stone = self._game.current_stone
         player = self._players[stone]
@@ -135,12 +152,15 @@ class GameController:
         return self._game.history[-1]
 
     def ai_to_move(self):
+        """对局未结束且轮到 AI 行棋"""
         return self._game is not None and not self._game.finished and self._players[self._game.current_stone].is_ai
 
     def ai_vs_ai(self):
+        """双方都是 AI"""
         return self._game is not None and all(player.is_ai for player in self._players.values())
 
     def undo(self):
+        """悔棋；玩家对 AI 时连同 AI 的应手一起撤销，返回撤销的手数"""
         self._require_game()
         self._game.undo()
         plies = 1
@@ -150,6 +170,7 @@ class GameController:
         return plies
 
     def resign(self, stone=None):
+        """当前行棋方（或指定方）投子认负"""
         self._require_game()
         stone = self._game.current_stone if stone is None else stone
         self._game.resign(stone)
@@ -157,6 +178,7 @@ class GameController:
         return stone
 
     def save(self, path=None):
+        """保存录像：指定路径则存到该文件，否则归入每个已登录玩家的录像目录"""
         self._require_game()
         recording = self.recording()
         if path is not None:
@@ -168,6 +190,7 @@ class GameController:
         return [self._records.save_for(recording, owner) for owner in owners]
 
     def recordings(self):
+        """列出所有已登录玩家的录像"""
         recordings = []
         for seat in self._seats.values():
             if seat.account.is_registered:
@@ -179,6 +202,7 @@ class GameController:
         return recordings
 
     def recording(self):
+        """生成录像数据：局面快照、双方档案与保存时间"""
         self._require_game()
         recording = dict(self._game.snapshot())
         recording["game_name"] = self._game.game_name()
@@ -188,6 +212,7 @@ class GameController:
         return recording
 
     def load(self, path):
+        """读取存档并继续对局，参与者恢复为当前登录的玩家"""
         game = self._restore(self._records.load(path))
         self._players = dict(self._seats)
         self._game = game
@@ -195,6 +220,7 @@ class GameController:
         return game
 
     def open_replay(self, path):
+        """读取录像并校验：着法能重放出存档中记录的局面才进入回放"""
         data = self._records.load(path)
         opening = GameFactory.create_named(data.get("game"), data.get("size"))
         try:
@@ -223,6 +249,7 @@ class GameController:
 
     @staticmethod
     def _player_text(value):
+        """档案缺失或格式不对时按游客处理"""
         if not isinstance(value, dict):
             value = GuestAccount().profile
         return profile_text(value)
@@ -240,6 +267,7 @@ class GameController:
                                              self._player_name(data.get("white")), result, data.get("saved_at", ""))
 
     def _settle(self):
+        """对局结束时结算一次战绩并写回账号文件，重复调用不再结算"""
         if self._settled or not self._game.finished:
             return
         self._settled = True
